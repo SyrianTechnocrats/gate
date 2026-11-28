@@ -617,9 +617,12 @@ var android = /Android/i.test(ua);
 var inApp = /FBAN|FBAV|Instagram|Line\/|WhatsApp|Snapchat|TikTok|; wv\)/i.test(ua);
 var iosOther = ios && /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua);
 var deferred = null;
-function hidden(){ try { return localStorage.getItem('gate:installHide') === '1'; } catch(e){ return false; } }
+/* Closing the card hides it until the page is opened again; it keeps coming back until the app is installed. */
+var installed = false, dismissed = false;
+function hidden(){ if (installed || dismissed) return true; try { return localStorage.getItem('gate:installed') === '1'; } catch(e){ return false; } }
+function markInstalled(){ installed = true; try { localStorage.setItem('gate:installed', '1'); } catch(e){} var b = $('instbtn'); if (b) b.style.display = 'none'; }
 function show(html){ $('instbody').innerHTML = html; $('inst').classList.add('on'); document.body.classList.add('inst-on'); }
-function close(remember){ $('inst').classList.remove('on'); document.body.classList.remove('inst-on'); if (remember){ try { localStorage.setItem('gate:installHide', '1'); } catch(e){} } }
+function close(remember){ $('inst').classList.remove('on'); document.body.classList.remove('inst-on'); if (remember) dismissed = true; }
 $('instx').onclick = function(){ close(true); };
 
 function copyBtn(){ return '<div class="row" style="margin-top:10px"><button class="btn grow" id="instcopy">نسخ رابط التطبيق</button></div>'; }
@@ -641,7 +644,7 @@ function render(){
   if (android){
     if (deferred){
       show('<p>يعمل كتطبيق مستقل بملء الشاشة ودون إنترنت.</p><div class="row" style="margin-top:10px"><button class="btn grow" id="instgo">تثبيت الآن</button></div>');
-      $('instgo').onclick = function(){ var d = deferred; deferred = null; d.prompt(); d.userChoice.then(function(c){ close(c && c.outcome === 'accepted'); }); };
+      $('instgo').onclick = function(){ var d = deferred; deferred = null; d.prompt(); d.userChoice.then(function(c){ var ok = c && c.outcome === 'accepted'; close(false); if (ok) markInstalled(); }); };
     } else if (inApp){
       show('<p>افتح هذا الرابط في متصفح <b>كروم</b> لتثبيت التطبيق: اضغط القائمة <span class="key">⋮</span> ثم «فتح في كروم»، أو انسخ الرابط.</p>' + copyBtn()); bindCopy();
     } else {
@@ -654,15 +657,19 @@ function render(){
 
 window.addEventListener('beforeinstallprompt', function(e){
   e.preventDefault(); deferred = e;
+  /* The browser only offers install when the app is not installed (e.g. after an uninstall). */
+  installed = false; try { localStorage.removeItem('gate:installed'); } catch(e2){}
   var b = $('instbtn'); if (b) b.style.display = '';
   if (!hidden()) render();
 });
-window.addEventListener('appinstalled', function(){ close(true); var b = $('instbtn'); if (b) b.style.display = 'none'; });
+window.addEventListener('appinstalled', function(){ close(false); markInstalled(); });
 
 if (!standalone && (ios || android)){
   $('instbtn').style.display = '';
   $('instbtn').onclick = function(){ $('modal').classList.remove('on'); render(); };
   /* Give Android a moment to offer its one-tap install before falling back to the manual steps. */
+  /* On Android, ask the browser whether this app is already installed (so the card is not shown in the browser tab). */
+  if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(function(l){ if (l && l.length){ markInstalled(); close(false); } }).catch(function(){});
   if (!hidden()) setTimeout(function(){ if (!$('inst').classList.contains('on') && !hidden()) render(); }, ios ? 800 : 2500);
 }
 })();
