@@ -158,7 +158,6 @@ h3{margin:4px 0 10px;font-size:17px}
   <label for="syncurl">رابط المزامنة (يُترك فارغاً لاستخدام رابط الفعالية)</label>
   <div class="row"><input id="syncurl" class="grow" dir="ltr" placeholder=""><button class="btn sec" id="saveurl">حفظ الرابط</button></div>
   <div class="row" style="margin-top:12px"><button class="btn sec grow" id="logoutbtn" style="display:none">تسجيل الخروج من هذا الجهاز</button></div>
-  <div class="row" style="margin-top:16px"><button class="btn red grow" id="wipebtn">🗑 مسح كل سجلات هذا الجهاز لهذه الفعالية</button></div>
   <div class="row" style="margin-top:10px"><button class="btn sec grow" id="closebtn">إغلاق</button></div>
   <div class="muted" style="margin-top:10px;text-align:center" id="ver"></div>
 </div></div>
@@ -565,12 +564,7 @@ $('logoutbtn').onclick = function(){
   if (!confirm('سيُحذف مفتاح فك التشفير من هذا الجهاز ويلزم تسجيل الدخول من جديد.' + (n ? ' تبقى سجلات المسح (' + n + ' غير مرفوع) محفوظة.' : '') + ' متابعة؟')) return;
   localStorage.removeItem('gate:k'); localStorage.removeItem('gate:user'); location.reload();
 };
-$('wipebtn').onclick = function(){
-  if (!ev) return;
-  var n = unsyncedCount();
-  if (!confirm('سيتم حذف ' + records.length + ' سجل من هذا الجهاز نهائياً' + (n ? ' (منها ' + n + ' غير مرفوع)' : '') + '. متابعة؟')) return;
-  records = []; save(recKey(ev.code), records); refreshAll(); toast('تم المسح');
-};
+/* No wipe-all action here on purpose: door staff must not erase the current event's scans. */
 
 /* ---------- nav ---------- */
 Array.prototype.forEach.call(document.querySelectorAll('nav button'), function(b){
