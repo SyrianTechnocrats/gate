@@ -7,6 +7,10 @@
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="بوابة الحضور">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="icon-180.png">
 <link rel="stylesheet" href="lib/fonts.css">
 <title>بوابة الحضور</title>
@@ -75,6 +79,16 @@ h3{margin:4px 0 10px;font-size:17px}
 #login .box{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:380px}
 #login h2{margin:0 0 4px;font-size:19px}
 .err{color:var(--err);font-size:14px;min-height:20px;margin-top:8px}
+#inst{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:28;background:#fff;color:var(--ink);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:14px;display:none;max-width:460px;margin:0 auto}
+#inst.on{display:block}
+body.inst-on #login{align-items:flex-start;padding-top:max(20px,env(safe-area-inset-top))}
+#inst .ih{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+#inst .ih img{width:42px;height:42px;border-radius:10px}
+#inst .ih b{flex:1;font-size:16px}
+#inst .ix{border:0;background:none;font-size:22px;color:var(--mut);padding:0 4px}
+#inst ol{margin:6px 0 0;padding-inline-start:22px;font-size:14px;line-height:1.9}
+#inst .key{display:inline-block;border:1px solid var(--line);border-radius:7px;padding:0 6px;background:#f8fafc}
+#inst p{margin:0;font-size:14px;color:var(--mut)}
 #toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:8px 14px;border-radius:10px;font-size:14px;z-index:30;display:none}
 </style>
 </head>
@@ -157,11 +171,13 @@ h3{margin:4px 0 10px;font-size:17px}
   <div class="row"><input id="devname" class="grow" maxlength="30"><button class="btn sec" id="savedev">حفظ</button></div>
   <label for="syncurl">رابط المزامنة (يُترك فارغاً لاستخدام رابط الفعالية)</label>
   <div class="row"><input id="syncurl" class="grow" dir="ltr" placeholder=""><button class="btn sec" id="saveurl">حفظ الرابط</button></div>
+  <div class="row" style="margin-top:12px"><button class="btn sec grow" id="instbtn" style="display:none">📲 تثبيت التطبيق على هذا الهاتف</button></div>
   <div class="row" style="margin-top:12px"><button class="btn sec grow" id="logoutbtn" style="display:none">تسجيل الخروج من هذا الجهاز</button></div>
   <div class="row" style="margin-top:10px"><button class="btn sec grow" id="closebtn">إغلاق</button></div>
   <div class="muted" style="margin-top:10px;text-align:center" id="ver"></div>
 </div></div>
 <div id="toast"></div>
+<div id="inst" role="dialog" aria-label="تثبيت التطبيق"><div class="ih"><img src="icon-180.png" alt=""><b>ثبّت «بوابة الحضور» على هاتفك</b><button class="ix" id="instx" aria-label="إغلاق">×</button></div><div id="instbody"></div></div>
 
 <script src="lib/jsQR.js"></script>
 <script src="lib/xlsx.mini.min.js"></script>
@@ -586,6 +602,69 @@ function refreshAll(){
 initEvent().then(function(){ syncNow(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
 window.__gate = { handlePayload: handlePayload, get records(){ return records; }, get ev(){ return ev; } };
+})();
+</script>
+<script>
+/* Install helper: one-tap install on Android, step-by-step card on iPhone.
+   Hidden when already running as an installed app or after the user dismisses it. */
+(function(){
+'use strict';
+var $ = function(id){ return document.getElementById(id); };
+var ua = navigator.userAgent || '';
+var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+var ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+var android = /Android/i.test(ua);
+var inApp = /FBAN|FBAV|Instagram|Line\/|WhatsApp|Snapchat|TikTok|; wv\)/i.test(ua);
+var iosOther = ios && /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua);
+var deferred = null;
+function hidden(){ try { return localStorage.getItem('gate:installHide') === '1'; } catch(e){ return false; } }
+function show(html){ $('instbody').innerHTML = html; $('inst').classList.add('on'); document.body.classList.add('inst-on'); }
+function close(remember){ $('inst').classList.remove('on'); document.body.classList.remove('inst-on'); if (remember){ try { localStorage.setItem('gate:installHide', '1'); } catch(e){} } }
+$('instx').onclick = function(){ close(true); };
+
+function copyBtn(){ return '<div class="row" style="margin-top:10px"><button class="btn grow" id="instcopy">نسخ رابط التطبيق</button></div>'; }
+function bindCopy(){ var b = $('instcopy'); if (b) b.onclick = function(){
+  var u = location.href.split('#')[0];
+  (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function(){ b.textContent = 'تم النسخ ✓'; }, function(){ prompt('انسخ الرابط:', u); });
+}; }
+
+function render(){
+  if (standalone) return false;
+  if (ios){
+    if (inApp || iosOther){
+      show('<p>للتثبيت على آيفون يجب فتح الرابط في متصفح <b>سفاري</b>. انسخ الرابط ثم الصقه في سفاري.</p>' + copyBtn()); bindCopy();
+    } else {
+      show('<ol><li>اضغط زر المشاركة <span class="key">⬆️</span> أسفل الشاشة (أو أعلاها على الآيباد).</li><li>اختر <b>«إضافة إلى الشاشة الرئيسية»</b> ➕</li><li>اضغط <b>«إضافة»</b>، ثم افتح التطبيق من أيقونته.</li></ol>');
+    }
+    return true;
+  }
+  if (android){
+    if (deferred){
+      show('<p>يعمل كتطبيق مستقل بملء الشاشة ودون إنترنت.</p><div class="row" style="margin-top:10px"><button class="btn grow" id="instgo">تثبيت الآن</button></div>');
+      $('instgo').onclick = function(){ var d = deferred; deferred = null; d.prompt(); d.userChoice.then(function(c){ close(c && c.outcome === 'accepted'); }); };
+    } else if (inApp){
+      show('<p>افتح هذا الرابط في متصفح <b>كروم</b> لتثبيت التطبيق: اضغط القائمة <span class="key">⋮</span> ثم «فتح في كروم»، أو انسخ الرابط.</p>' + copyBtn()); bindCopy();
+    } else {
+      show('<ol><li>اضغط قائمة المتصفح <span class="key">⋮</span> أعلى الشاشة.</li><li>اختر <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>.</li></ol>');
+    }
+    return true;
+  }
+  return false;
+}
+
+window.addEventListener('beforeinstallprompt', function(e){
+  e.preventDefault(); deferred = e;
+  var b = $('instbtn'); if (b) b.style.display = '';
+  if (!hidden()) render();
+});
+window.addEventListener('appinstalled', function(){ close(true); var b = $('instbtn'); if (b) b.style.display = 'none'; });
+
+if (!standalone && (ios || android)){
+  $('instbtn').style.display = '';
+  $('instbtn').onclick = function(){ $('modal').classList.remove('on'); render(); };
+  /* Give Android a moment to offer its one-tap install before falling back to the manual steps. */
+  if (!hidden()) setTimeout(function(){ if (!$('inst').classList.contains('on') && !hidden()) render(); }, ios ? 800 : 2500);
+}
 })();
 </script>
 </body>
